@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>アジア通貨・円換算くん</title>
+    
+    <!-- モバイルアプリ化のための設定 (PWA/iOS) -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="アジア換算">
+    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/5111/5111586.png">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #f3f4f6;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        .converter-card {
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+        }
+        input, select {
+            font-size: 16px !important;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div class="w-full max-w-md bg-white rounded-[2.5rem] p-8 converter-card">
+        <div class="text-center mb-8">
+            <div class="inline-block p-3 bg-blue-100 rounded-2xl mb-4">
+                <span class="text-4xl">🌏</span>
+            </div>
+            <h1 class="text-2xl font-bold text-gray-800">アジア通貨・円換算</h1>
+            <p class="text-sm text-gray-500 mt-2">最新のレートで日本円に計算します</p>
+        </div>
+
+        <div class="space-y-6">
+            <div>
+                <label class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2 ml-1">アジアの通貨を選択</label>
+                <select id="currencySelect" class="w-full p-4 bg-gray-50 border border-gray-200 rounded-2xl text-lg font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all appearance-none">
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2 ml-1">現地の金額を入力</label>
+                <div class="relative">
+                    <input type="number" id="foreignAmount" inputmode="decimal" placeholder="0" class="w-full p-5 pl-6 bg-gray-50 border border-gray-200 rounded-2xl text-3xl font-bold focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all">
+                    <span id="currencySymbol" class="absolute right-6 top-1/2 -translate-y-1/2 text-gray-400 font-bold text-xl"></span>
+                </div>
+            </div>
+
+            <div class="flex justify-center -my-3 relative z-10">
+                <div class="bg-blue-600 text-white p-3 rounded-full shadow-lg border-4 border-white">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+                    </svg>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2 ml-1">日本円（推定）</label>
+                <div class="w-full p-6 bg-blue-600 rounded-2xl shadow-inner shadow-blue-800">
+                    <div class="flex items-baseline justify-between text-white">
+                        <span class="text-4xl font-black" id="jpyResult">0</span>
+                        <span class="text-xl font-bold opacity-80 ml-2">円 (JPY)</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-8 pt-6 border-t border-gray-100 text-center">
+            <p id="rateInfo" class="text-xs text-gray-400 italic">
+                最新レートを確認中...
+            </p>
+            <button onclick="fetchRates()" class="mt-4 px-6 py-2 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-full text-xs font-bold flex items-center justify-center gap-2 mx-auto transition-all active:scale-95">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                手動でレートを更新
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = "https://open.er-api.com/v6/latest/JPY";
+        
+        const asianCurrencies = [
+            { code: "THB", name: "タイ・バーツ", flag: "🇹🇭" },
+            { code: "KRW", name: "韓国・ウォン", flag: "🇰🇷" },
+            { code: "CNY", name: "中国・人民元", flag: "🇨🇳" },
+            { code: "TWD", name: "台湾・ドル", flag: "🇹🇼" },
+            { code: "VND", name: "ベトナム・ドン", flag: "🇻🇳" },
+            { code: "IDR", name: "インドネシア・ルピア", flag: "🇮🇩" },
+            { code: "PHP", name: "フィリピン・ペソ", flag: "🇵🇭" },
+            { code: "MYR", name: "マレーシア・リンギット", flag: "🇲🇾" },
+            { code: "SGD", name: "シンガポール・ドル", flag: "🇸🇬" },
+            { code: "HKD", name: "香港・ドル", flag: "🇭🇰" },
+            { code: "INR", name: "インド・ルピー", flag: "🇮🇳" }
+        ];
+
+        let exchangeRates = {};
+
+        // レートの取得と表示の更新
+        async function fetchRates() {
+            const infoElement = document.getElementById('rateInfo');
+            const originalText = infoElement.textContent;
+            infoElement.textContent = "更新中...";
+            
+            try {
+                // キャッシュを避けるためにランダムなクエリを付与
+                const response = await fetch(`${API_URL}?nocache=${Date.now()}`);
+                const data = await response.json();
+                
+                if (data.result === "success") {
+                    exchangeRates = data.rates;
+                    
+                    // 「今」の時刻を取得して表示
+                    const now = new Date();
+                    const timeStr = now.toLocaleTimeString('ja-JP', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit'
+                    });
+                    const dateStr = (now.getMonth() + 1) + '月' + now.getDate() + '日';
+                    
+                    infoElement.textContent = `最終更新: ${dateStr} ${timeStr}`;
+                    calculate();
+                } else {
+                    throw new Error("APIのレスポンスが異常です");
+                }
+            } catch (error) {
+                console.error("Fetch Error:", error);
+                infoElement.textContent = "取得失敗。再試行してください。";
+            }
+        }
+
+        function updateSymbol() {
+            const code = document.getElementById('currencySelect').value;
+            document.getElementById('currencySymbol').textContent = code;
+        }
+
+        function calculate() {
+            const amountInput = document.getElementById('foreignAmount');
+            const amount = parseFloat(amountInput.value);
+            const currencyCode = document.getElementById('currencySelect').value;
+            const resultDisplay = document.getElementById('jpyResult');
+
+            if (isNaN(amount) || amount <= 0) {
+                resultDisplay.textContent = "0";
+                return;
+            }
+
+            if (exchangeRates && exchangeRates[currencyCode]) {
+                const jpy = amount / exchangeRates[currencyCode];
+                resultDisplay.textContent = Math.round(jpy).toLocaleString('ja-JP');
+            }
+        }
+
+        async function init() {
+            const select = document.getElementById('currencySelect');
+            
+            asianCurrencies.forEach(curr => {
+                const option = document.createElement('option');
+                option.value = curr.code;
+                option.textContent = `${curr.flag} ${curr.name}`;
+                select.appendChild(option);
+            });
+
+            updateSymbol();
+            
+            document.getElementById('foreignAmount').addEventListener('input', calculate);
+            select.addEventListener('change', () => {
+                updateSymbol();
+                calculate();
+            });
+
+            // 初回読み込み
+            await fetchRates();
+        }
+
+        window.addEventListener('load', init);
+    </script>
+</body>
+</html>
+           
